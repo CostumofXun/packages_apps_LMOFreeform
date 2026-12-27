@@ -1,6 +1,12 @@
 # LMOFreeform
 
-Based on [Mi-Freeform](https://github.com/sunshine0523/Mi-FreeForm/).
+Sidebar dan jendela mengambang (*floating window*) berbasis [Mi-Freeform](https://github.com/sunshine0523/Mi-FreeForm/) dan **The LibreMobileOS Foundation**.
+
+## Status pada Xiaomi Redmi Pad SE (`xun`, LineageOS 24.0)
+
+- **Tidak diaktifkan pada Base Bersih (`Stage A`).** Repo ini disimpan untuk integrasi **Stage B** (edisi *Tablet Enhanced*) setelah adaptasi penuh ke API Android 17 (`cp2a`).
+- Entri `local_manifests/xun.xml` dibiarkan dalam komentar secara default agar build Base Bersih tetap murni Vanilla.
+- Lihat panduan build & rilis Base Bersih di [utrcepu/local_manifests](https://github.com/utrcepu/local_manifests) dan [utrcepu.github.io](https://utrcepu.github.io/).
 
 ## License
 
