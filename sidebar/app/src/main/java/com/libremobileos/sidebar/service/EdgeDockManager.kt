@@ -6,6 +6,7 @@
 package com.libremobileos.sidebar.service
 
 import android.annotation.SuppressLint
+import android.app.ActivityManager.RunningTaskInfo
 import android.app.ActivityTaskManager
 import android.app.TaskStackListener
 import android.content.Context
@@ -17,7 +18,6 @@ import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
-import android.view.Display
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.WindowManager
@@ -29,8 +29,8 @@ import kotlin.math.roundToInt
 
 /**
  * Lightweight native edge hang-up dock.
- * Moves a freeform task to the back (zero VirtualDisplay / zero texture copy)
- * and keeps a tiny 44dp icon pill anchored at the screen edge to restore it in 1 tap.
+ * WM Shell hides the task natively (minimizeTask for Desk tasks, TRANSIT_TO_BACK for standalone);
+ * EdgeDockManager keeps a tiny 44dp icon pill anchored at the screen edge to restore it in 1 tap.
  */
 class EdgeDockManager(private val context: Context) {
     private val logger = Logger(TAG)
@@ -51,6 +51,10 @@ class EdgeDockManager(private val context: Context) {
     private val taskStackListener = object : TaskStackListener() {
         override fun onTaskRemoved(taskId: Int) {
             handler.post { removePill(taskId) }
+        }
+
+        override fun onTaskMovedToFront(taskInfo: RunningTaskInfo) {
+            handler.post { removePill(taskInfo.taskId) }
         }
     }
 
@@ -102,7 +106,6 @@ class EdgeDockManager(private val context: Context) {
     fun hangUpTask(taskId: Int, packageName: String) {
         handler.post {
             if (entries.containsKey(taskId)) {
-                sendTaskToBack(taskId)
                 return@post
             }
             if (entries.size >= MAX_DOCKED_PILLS) {
@@ -192,8 +195,7 @@ class EdgeDockManager(private val context: Context) {
             runCatching {
                 wm.addView(pillView, lp)
                 entries[taskId] = DockEntry(taskId, packageName, pillView, lp)
-                sendTaskToBack(taskId)
-                logger.d("Hung up task=$taskId pkg=$packageName")
+                logger.d("Hung up pill added task=$taskId pkg=$packageName")
             }.onFailure { e ->
                 logger.e("Failed to add hang-up pill for task=$taskId", e)
             }
@@ -213,18 +215,6 @@ class EdgeDockManager(private val context: Context) {
             logger.d("Restored task=$taskId")
         }.onFailure { e ->
             logger.e("Failed to restore task=$taskId", e)
-        }
-    }
-
-    private fun sendTaskToBack(taskId: Int) {
-        runCatching {
-            ActivityTaskManager.getService().moveRootTaskToDisplayOnTopOrBottom(
-                taskId,
-                Display.DEFAULT_DISPLAY,
-                false,
-            )
-        }.onFailure { e ->
-            logger.e("Failed to move task=$taskId to back", e)
         }
     }
 
