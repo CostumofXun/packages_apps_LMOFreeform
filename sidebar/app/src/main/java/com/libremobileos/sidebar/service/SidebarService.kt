@@ -20,12 +20,14 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
+import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.appcompat.content.res.AppCompatResources
 import com.android.internal.policy.SystemBarUtils
 import com.libremobileos.sidebar.R
 import com.libremobileos.sidebar.app.SidebarApplication
 import com.libremobileos.sidebar.utils.Logger
+import kotlin.math.roundToInt
 
 class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeListener,
     GestureListener.Callback {
@@ -47,10 +49,25 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     private var screenHeight = 0
     private val layoutParams = LayoutParams()
     private val handler = Handler()
-    private val sideLineView by lazy {
-        val gestureManager = MGestureManager(this@SidebarService, GestureListener(this@SidebarService))
+    private val sideLinePillView by lazy {
         View(this).apply {
             background = AppCompatResources.getDrawable(this@SidebarService, R.drawable.ic_line)
+        }
+    }
+    private val sideLineView by lazy {
+        val gestureManager = MGestureManager(this@SidebarService, GestureListener(this@SidebarService))
+        FrameLayout(this).apply {
+            addView(
+                sideLinePillView,
+                FrameLayout.LayoutParams(
+                    getSliderWidth(),
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    if (sidelinePositionX >= 0) Gravity.END else Gravity.START,
+                ),
+            )
+            addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                updateGestureExclusion()
+            }
             setOnTouchListener { _, event ->
                 if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
                     scheduleAutoHideSlider()
@@ -82,9 +99,11 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     companion object {
         private const val TAG = "SidebarService"
         private const val SIDELINE_WIDTH = 28
+        // Minimum gesture-exclusion hit zone width (32dp = 48px @ 240dpi > 30dp back gesture inset)
+        private const val MIN_TOUCH_EXCLUSION_DP = 32
         //侧边条移动时的宽度
         private const val SIDELINE_MOVE_WIDTH = 56
-        private const val DEFAULT_SIDELINE_HEIGHT = 180
+        private const val DEFAULT_SIDELINE_HEIGHT = 240
         private const val OFFSET_PORTRAIT = 0
         private const val OFFSET_LANDSCAPE = 0
 
@@ -122,40 +141,52 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             return START_STICKY // this is just to skip the rest of the code
         }
 
-        logger.d("starting service for user $userId")
-        viewModel = ServiceViewModel(application)
-        windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        iActivityManager = IActivityManager.Stub.asInterface(ServiceManager.getService(Context.ACTIVITY_SERVICE))
-        screenWidth = resources.displayMetrics.widthPixels
-        screenHeight = resources.displayMetrics.heightPixels
-        sharedPrefs = application.applicationContext.getSharedPreferences(SidebarApplication.CONFIG, Context.MODE_PRIVATE)
-        sharedPrefs.registerOnSharedPreferenceChangeListener(this)
-        iActivityManager.registerUserSwitchObserver(userSwitchObserver, TAG)
-        
-        serviceStarted = true
-        edgeDockManager = EdgeDockManager(this@SidebarService).also { it.start() }
+        if (!serviceStarted) {
+            logger.d("starting service for user $userId")
+            viewModel = ServiceViewModel(application)
+            windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+            iActivityManager = IActivityManager.Stub.asInterface(ServiceManager.getService(Context.ACTIVITY_SERVICE))
+            screenWidth = resources.displayMetrics.widthPixels
+            screenHeight = resources.displayMetrics.heightPixels
+            sharedPrefs = application.applicationContext.getSharedPreferences(SidebarApplication.CONFIG, Context.MODE_PRIVATE)
+            sharedPrefs.registerOnSharedPreferenceChangeListener(this)
+            iActivityManager.registerUserSwitchObserver(userSwitchObserver, TAG)
 
-        sidebarView = SidebarView(this@SidebarService, viewModel, object : SidebarView.Callback {
-            override fun onRemove() {
-                logger.d("sidebar view removed")
-                isShowingSidebar = false
-                val masterEnabled = sharedPrefs.getBoolean(SIDELINE, false)
-                val autoEnabled = sharedPrefs.getBoolean(SidebarMonitorService.KEY_AUTO_ENABLED_TEMP, false)
-                val shouldShowService = masterEnabled || autoEnabled
-                
-                logger.d("onRemove - masterEnabled: $masterEnabled, autoEnabled: $autoEnabled, shouldShowService: $shouldShowService, isShowingSideline: $isShowingSideline")
-                
-                if (shouldShowService && isShowingSideline) {
-                    sideLineView.animate().cancel()
-                    animateShowSideline()
+            serviceStarted = true
+            edgeDockManager = EdgeDockManager(this@SidebarService).also { it.start() }
+
+            sidebarView = SidebarView(this@SidebarService, viewModel, object : SidebarView.Callback {
+                override fun onRemove() {
+                    logger.d("sidebar view removed")
+                    isShowingSidebar = false
+                    val masterEnabled = sharedPrefs.getBoolean(SIDELINE, false)
+                    val autoEnabled = sharedPrefs.getBoolean(SidebarMonitorService.KEY_AUTO_ENABLED_TEMP, false)
+                    val shouldShowService = masterEnabled || autoEnabled
+
+                    logger.d("onRemove - masterEnabled: $masterEnabled, autoEnabled: $autoEnabled, shouldShowService: $shouldShowService, isShowingSideline: $isShowingSideline")
+
+                    if (shouldShowService && isShowingSideline) {
+                        sideLineView.animate().cancel()
+                        animateShowSideline()
+                    }
                 }
+            })
+            isShowingSidebar = false
+        }
+
+        if (intent?.action == EdgeDockManager.ACTION_HANG_UP_TASK) {
+            val taskId = intent.getIntExtra(EdgeDockManager.EXTRA_TASK_ID, -1)
+            val pkg = intent.getStringExtra(EdgeDockManager.EXTRA_PACKAGE_NAME)
+            if (taskId >= 0 && pkg != null) {
+                edgeDockManager.hangUpTask(taskId, pkg)
             }
-        })
-        isShowingSidebar = false
+            return START_STICKY
+        }
+
         showSideline = sharedPrefs.getBoolean(SIDELINE, false)
         val autoEnabled = sharedPrefs.getBoolean(SidebarMonitorService.KEY_AUTO_ENABLED_TEMP, false)
         val shouldShow = showSideline || autoEnabled
-        
+
         logger.d("screenWidth=$screenWidth screenHeight=$screenHeight showSideline=$showSideline autoEnabled=$autoEnabled")
         if (shouldShow) showView()
         return START_STICKY
@@ -178,6 +209,8 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         
         if (shouldShow && isShowingSideline) {
             updateSidelinePosition()
+            updateSidelinePillLayout()
+            updateGestureExclusion()
         }
         if (isShowingSidebar) {
             sidebarView.updateSidebarPosition()
@@ -226,9 +259,11 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             }
             SLIDER_LENGTH, SLIDER_WIDTH, SIDELINE_POSITION_X -> {
                 if (isShowingSideline) {
-                    layoutParams.width = getSliderWidth()
+                    layoutParams.width = getSliderTouchWidth()
                     layoutParams.height = getSliderLength()
+                    updateSidelinePillLayout()
                     updateSidelinePosition()
+                    updateGestureExclusion()
                     updateViewLayout()
                 }
             }
@@ -302,9 +337,11 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     override fun endMoveSideline() {
         logger.d("endMoveSideline")
         layoutParams.apply {
-            width = getSliderWidth()
+            width = getSliderTouchWidth()
             y = constrainY(y)
         }
+        updateSidelinePillLayout()
+        updateGestureExclusion()
         updateViewLayout()
         setIntSp(SIDELINE_POSITION_X, sidelinePositionX)
         if (isPortrait) {
@@ -344,6 +381,25 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         return sharedPrefs.getInt(SLIDER_WIDTH, SIDELINE_WIDTH)
     }
 
+    private fun getSliderTouchWidth(): Int {
+        val minExclusionPx = (MIN_TOUCH_EXCLUSION_DP * resources.displayMetrics.density).roundToInt()
+        return maxOf(getSliderWidth(), minExclusionPx)
+    }
+
+    private fun updateSidelinePillLayout() {
+        val pillLp = (sideLinePillView.layoutParams as? FrameLayout.LayoutParams) ?: return
+        pillLp.width = getSliderWidth()
+        pillLp.height = FrameLayout.LayoutParams.MATCH_PARENT
+        pillLp.gravity = if (sidelinePositionX >= 0) Gravity.END else Gravity.START
+        sideLinePillView.layoutParams = pillLp
+    }
+
+    private fun updateGestureExclusion() {
+        val exclW = getSliderTouchWidth()
+        val exclH = getSliderLength()
+        sideLineView.systemGestureExclusionRects = listOf(Rect(0, 0, exclW, exclH))
+    }
+
     /**
      * 启动侧边条
      */
@@ -353,9 +409,11 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
         logger.d("showView")
 
+        updateSidelinePosition()
+
         layoutParams.apply {
             type = LayoutParams.TYPE_APPLICATION_OVERLAY
-            width = getSliderWidth()
+            width = getSliderTouchWidth()
             height = getSliderLength()
             flags = LayoutParams.FLAG_NOT_FOCUSABLE or
                     LayoutParams.FLAG_NOT_TOUCH_MODAL or
@@ -369,19 +427,15 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
         val transparency = sharedPrefs.getFloat(SLIDER_TRANSPARENCY, 0.80f)
         sideLineView.alpha = transparency
-
-        val currentWidth = getSliderWidth()
-        sideLineView.setSystemGestureExclusionRects(
-            listOf(Rect(0, 0, currentWidth, getSliderLength()))
-        )
-
-        updateSidelinePosition()
+        updateSidelinePillLayout()
+        updateGestureExclusion()
 
         handler.post {
             runCatching {
                 windowManager.addView(sideLineView, layoutParams)
                 viewModel.registerCallbacks()
                 isShowingSideline = true
+                updateGestureExclusion()
                 scheduleAutoHideSlider()
             }.onFailure { e ->
                 logger.e("failed to add sideline view: ", e)
@@ -445,7 +499,7 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
     private fun animateHideSideline() {
         logger.d("animateHideSideline")
-        sideLineView.animate().translationX(sidelinePositionX * 1.0f * getSliderWidth()).setDuration(300).start()
+        sideLineView.animate().translationX(sidelinePositionX * 1.0f * getSliderTouchWidth()).setDuration(300).start()
     }
 
     private fun animateShowSideline() {

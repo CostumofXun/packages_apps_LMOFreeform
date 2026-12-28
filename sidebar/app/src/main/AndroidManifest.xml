@@ -72,5 +72,14 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
+
+        <receiver
+            android:name=".receiver.HangUpReceiver"
+            android:exported="true"
+            android:permission="android.permission.INTERNAL_SYSTEM_WINDOW">
+            <intent-filter>
+                <action android:name="com.libremobileos.sidebar.ACTION_HANG_UP_TASK" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

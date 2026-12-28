@@ -8,13 +8,12 @@ package com.libremobileos.sidebar.service
 import android.annotation.SuppressLint
 import android.app.ActivityTaskManager
 import android.app.TaskStackListener
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
@@ -49,17 +48,6 @@ class EdgeDockManager(private val context: Context) {
     private val entries = LinkedHashMap<Int, DockEntry>()
     private var started = false
 
-    private val hangUpReceiver = object : BroadcastReceiver() {
-        override fun onReceive(ctx: Context, intent: Intent) {
-            if (intent.action != ACTION_HANG_UP_TASK) return
-            val taskId = intent.getIntExtra(EXTRA_TASK_ID, -1)
-            val pkg = intent.getStringExtra(EXTRA_PACKAGE_NAME) ?: return
-            if (taskId >= 0) {
-                hangUpTask(taskId, pkg)
-            }
-        }
-    }
-
     private val taskStackListener = object : TaskStackListener() {
         override fun onTaskRemoved(taskId: Int) {
             handler.post { removePill(taskId) }
@@ -77,18 +65,15 @@ class EdgeDockManager(private val context: Context) {
         private const val EDGE_OFFSET_DP = 6
         private const val DRAG_SLOP_PX = 12f
         private const val MAX_DOCKED_PILLS = 5
+
+        @Volatile
+        var activeInstance: EdgeDockManager? = null
+            private set
     }
 
     fun start() {
         if (started) return
-        val filter = IntentFilter(ACTION_HANG_UP_TASK)
-        context.registerReceiver(
-            hangUpReceiver,
-            filter,
-            android.Manifest.permission.INTERNAL_SYSTEM_WINDOW,
-            handler,
-            Context.RECEIVER_EXPORTED,
-        )
+        activeInstance = this
         runCatching {
             ActivityTaskManager.getService().registerTaskStackListener(taskStackListener)
         }.onFailure { e ->
@@ -100,7 +85,9 @@ class EdgeDockManager(private val context: Context) {
 
     fun stop() {
         if (!started) return
-        runCatching { context.unregisterReceiver(hangUpReceiver) }
+        if (activeInstance === this) {
+            activeInstance = null
+        }
         runCatching {
             ActivityTaskManager.getService().unregisterTaskStackListener(taskStackListener)
         }
@@ -143,6 +130,9 @@ class EdgeDockManager(private val context: Context) {
                     shape = GradientDrawable.OVAL
                     setColor(Color.argb(225, 28, 32, 40))
                     setStroke((1 * density).roundToInt(), Color.argb(90, 255, 255, 255))
+                }
+                addOnLayoutChangeListener { v, left, top, right, bottom, _, _, _, _ ->
+                    v.systemGestureExclusionRects = listOf(Rect(0, 0, right - left, bottom - top))
                 }
             }
 
