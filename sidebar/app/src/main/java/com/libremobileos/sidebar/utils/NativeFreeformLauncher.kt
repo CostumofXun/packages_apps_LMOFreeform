@@ -26,6 +26,7 @@ object NativeFreeformLauncher {
     private val logger = Logger(TAG)
     private const val CASCADE_STEP_DP = 28
     private const val MAX_CASCADE_SLOTS = 5
+    const val EXTRA_STANDALONE_FREEFORM = "com.libremobileos.sidebar.STANDALONE_FREEFORM"
 
     fun launch(context: Context, appInfo: AppInfo) {
         val displayId = Display.DEFAULT_DISPLAY
@@ -59,6 +60,7 @@ object NativeFreeformLauncher {
         val intent = Intent(Intent.ACTION_MAIN).apply {
             addCategory(Intent.CATEGORY_LAUNCHER)
             component = ComponentName(appInfo.packageName, appInfo.activityName)
+            putExtra(EXTRA_STANDALONE_FREEFORM, true)
             addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
