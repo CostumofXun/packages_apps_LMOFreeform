@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import com.libremobileos.sidebar.bean.AppInfo
 import com.libremobileos.sidebar.ui.theme.SidebarTheme
 import com.libremobileos.sidebar.utils.Logger
+import com.libremobileos.sidebar.utils.NativeFreeformLauncher
 
 /**
  * @author KindBrave
@@ -20,8 +21,6 @@ class AllAppActivity: ComponentActivity() {
     private val viewModel: AllAppViewModel by viewModels { AllAppViewModel.Factory }
 
     companion object {
-        private const val PACKAGE = "com.libremobileos.freeform"
-        private const val ACTION = "com.libremobileos.freeform.START_FREEFORM"
         private const val TAG = "AllAppActivity"
     }
 
@@ -46,13 +45,7 @@ class AllAppActivity: ComponentActivity() {
     }
 
     private fun onClick(appInfo: AppInfo) {
-        val intent = Intent(ACTION).apply {
-            setPackage(PACKAGE)
-            putExtra("packageName", appInfo.packageName)
-            putExtra("activityName", appInfo.activityName)
-            putExtra("userId", appInfo.userId)
-        }
-        sendBroadcast(intent)
+        NativeFreeformLauncher.launch(this, appInfo)
         finish()
     }
 }

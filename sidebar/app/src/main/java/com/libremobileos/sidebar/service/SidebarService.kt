@@ -34,6 +34,7 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     private lateinit var windowManager: WindowManager
     private lateinit var iActivityManager: IActivityManager
     private lateinit var sidebarView: SidebarView
+    private lateinit var edgeDockManager: EdgeDockManager
     private lateinit var sharedPrefs: SharedPreferences
     private var userId = 0
     private var serviceStarted = false
@@ -132,6 +133,7 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         iActivityManager.registerUserSwitchObserver(userSwitchObserver, TAG)
         
         serviceStarted = true
+        edgeDockManager = EdgeDockManager(this@SidebarService).also { it.start() }
 
         sidebarView = SidebarView(this@SidebarService, viewModel, object : SidebarView.Callback {
             override fun onRemove() {
@@ -187,6 +189,7 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         if (!serviceStarted) return
         sharedPrefs.unregisterOnSharedPreferenceChangeListener(this)
         iActivityManager.unregisterUserSwitchObserver(userSwitchObserver)
+        edgeDockManager.stop()
         removeView(force = true)
         viewModel.destroy()
     }

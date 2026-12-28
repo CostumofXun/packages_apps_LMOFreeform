@@ -27,6 +27,7 @@ import com.libremobileos.sidebar.app.SidebarApplication
 import com.libremobileos.sidebar.bean.AppInfo
 import com.libremobileos.sidebar.ui.theme.SidebarTheme
 import com.libremobileos.sidebar.utils.Logger
+import com.libremobileos.sidebar.utils.NativeFreeformLauncher
 import kotlin.math.roundToInt
 
 /**
@@ -60,8 +61,6 @@ class SidebarView(
 
     companion object {
         private const val EDGE_MARGIN_DP = 8
-        private const val PACKAGE = "com.libremobileos.freeform"
-        private const val ACTION = "com.libremobileos.freeform.START_FREEFORM"
         private const val TAG = "SidebarView"
     }
 
@@ -70,13 +69,7 @@ class SidebarView(
     }
 
     private fun launchAppInFreeform(appInfo: AppInfo) {
-        val intent = Intent(ACTION).apply {
-            setPackage(PACKAGE)
-            putExtra("packageName", appInfo.packageName)
-            putExtra("activityName", appInfo.activityName)
-            putExtra("userId", appInfo.userId)
-        }
-        context.sendBroadcastAsUser(intent, UserHandle(UserHandle.USER_CURRENT))
+        NativeFreeformLauncher.launch(context, appInfo)
         removeView()
     }
 
