@@ -27,6 +27,9 @@ object NativeFreeformLauncher {
     private const val CASCADE_STEP_DP = 28
     private const val MAX_CASCADE_SLOTS = 5
     const val EXTRA_STANDALONE_FREEFORM = "com.libremobileos.sidebar.STANDALONE_FREEFORM"
+    // Categories survive TaskInfo.baseIntent cloneFilter() (unlike extras, which WM strips).
+    const val CATEGORY_STANDALONE_FREEFORM =
+        "com.libremobileos.sidebar.category.STANDALONE_FREEFORM"
 
     fun launch(context: Context, appInfo: AppInfo) {
         val displayId = Display.DEFAULT_DISPLAY
@@ -59,6 +62,7 @@ object NativeFreeformLauncher {
 
         val intent = Intent(Intent.ACTION_MAIN).apply {
             addCategory(Intent.CATEGORY_LAUNCHER)
+            addCategory(CATEGORY_STANDALONE_FREEFORM)
             component = ComponentName(appInfo.packageName, appInfo.activityName)
             putExtra(EXTRA_STANDALONE_FREEFORM, true)
             addFlags(
