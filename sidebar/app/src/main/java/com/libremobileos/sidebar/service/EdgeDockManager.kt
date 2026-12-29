@@ -95,6 +95,7 @@ class EdgeDockManager(private val context: Context) {
         runCatching {
             ActivityTaskManager.getService().unregisterTaskStackListener(taskStackListener)
         }
+        handler.removeCallbacksAndMessages(null)
         handler.post {
             val ids = entries.keys.toList()
             ids.forEach { removePill(it) }
@@ -109,7 +110,7 @@ class EdgeDockManager(private val context: Context) {
                 return@post
             }
             if (entries.size >= MAX_DOCKED_PILLS) {
-                entries.keys.firstOrNull()?.let { removePill(it) }
+                entries.keys.firstOrNull()?.let { restoreTask(it) }
             }
 
             val icon = runCatching {
@@ -139,7 +140,11 @@ class EdgeDockManager(private val context: Context) {
                 }
             }
 
-            val slotIndex = entries.size
+            val usedYs = entries.values.map { it.lp.y }.toSet()
+            var slotIndex = 0
+            while (usedYs.contains((slotIndex - 1) * gapPx) && slotIndex < MAX_DOCKED_PILLS) {
+                slotIndex++
+            }
             val lp = LayoutParams(
                 sizePx,
                 sizePx,
